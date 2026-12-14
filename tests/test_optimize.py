@@ -66,6 +66,7 @@ class OptimizationTests(unittest.TestCase):
         self.assertTrue(result["preserves_all_lifts"])
         unknown = optimize(p, [[], [], []], work_limit=1)
         self.assertEqual(unknown["status"], "unknown")
+        self.assertEqual(unknown["work"], 1)
         self.assertNotIn("tie_up", unknown)
 
     def test_full_wif_occurrences_and_roundtrip(self):

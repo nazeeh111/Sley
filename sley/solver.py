@@ -28,9 +28,9 @@ class Meter:
         self.deadline = self.started + seconds
 
     def charge(self):
-        self.work += 1
-        if self.work > self.limit or time.monotonic() >= self.deadline:
+        if self.work >= self.limit or time.monotonic() >= self.deadline:
             raise LimitReached
+        self.work += 1
 
 
 def integer(value, low, high, name):

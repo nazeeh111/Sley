@@ -95,6 +95,7 @@ class BrowserOptimizationTests(unittest.TestCase):
             bundle = calculator.export(first['job_id'], first['digest'])
             with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
                 self.assertIn(b"Changes from the declared setup", archive.read("tie-up.html"))
+                self.assertIn(b"Optimality proven", archive.read("tie-up.html"))
             calculator.cancel(first['job_id'])
             with self.assertRaises(ValueError):
                 calculator.export(first['job_id'], first['digest'])
@@ -105,3 +106,25 @@ class BrowserOptimizationTests(unittest.TestCase):
                 calculator.export(first['job_id'], first['digest'])
         finally:
             calculator.close()
+
+    def test_same_eight_shaft_plan_prints_distinct_proof_status(self):
+        from sley.engine import example
+        request = example() | {"existing_tie_up": [[] for _ in range(8)]}
+        sheets = []
+        for budget, proof in [(69_833, "not proven; budget exhausted"), (150_000, "proven")]:
+            with patch("sley.engine.CHECK_WORK", budget):
+                result = solve_request(request)
+            self.assertEqual(result["optimality"], proof)
+            self.assertLessEqual(result["work"], budget)
+            self.assertEqual(result["objective"], [16, 61])
+            with zipfile.ZipFile(io.BytesIO(export_bundle(request, result))) as archive:
+                sheet = archive.read("tie-up.html").decode()
+            self.assertIn("16 connection changes", sheet)
+            self.assertIn("61 paired picks", sheet)
+            sheets.append(sheet)
+        self.assertIn("Optimality unproven", sheets[0])
+        self.assertNotIn("Optimality proven", sheets[0])
+        self.assertIn("Optimality proven", sheets[1])
+        self.assertNotEqual(*sheets)
+        with self.assertRaisesRegex(ValueError, "objective"):
+            export_bundle(request, result | {"objective": [0, 0]})

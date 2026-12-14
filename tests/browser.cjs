@@ -17,6 +17,10 @@ async function inspect(browser, width) {
   await page.locator("#project-file").setInputFiles("sley/examples/change-aware.sley.json");
   await page.getByText(/Loaded 3 ends and 11 picks/).waitFor();
   await page.getByText("Minimize changes to an existing setup", { exact: true }).press("Enter");
+  const boxes = await page.locator("#existing-grid input").evaluateAll((items) =>
+    items.map((node) => [node.offsetWidth, node.offsetHeight]));
+  assert.equal(boxes.length, 9);
+  assert.ok(boxes.every(([w, h]) => w >= 24 && h >= 24), JSON.stringify(boxes));
   await page.getByRole("button", { name: "Minimize changes", exact: true }).press("Enter");
   await page.getByText("Optimal", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Review connection changes" }).press("Enter");

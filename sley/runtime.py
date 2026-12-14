@@ -133,7 +133,8 @@ class Calculator:
             try:
                 witness = {k: job["result"][k] for k in ("status", "declared_allowed_pairs", "declared_fixed_tie_up", "tie_up", "picks")}
                 if "declared_existing_tie_up" in job["result"]:
-                    witness["declared_existing_tie_up"] = job["result"]["declared_existing_tie_up"]
+                    for field in ("declared_existing_tie_up", "optimality", "objective"):
+                        witness[field] = job["result"][field]
                 child = self._spawn({"operation": "export", "payload": job["payload"], "result": witness})
             except OSError:
                 self.exporting = False

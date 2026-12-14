@@ -205,6 +205,19 @@ thead th {{border-block:2px solid #315942}}
 
     if existing is not None:
         changes = connection_changes(existing, result["tie_up"])
+        edits = sum(len(row["remove"]) + len(row["add"]) for row in changes)
+        paired = sum(len(row["physical_slots"]) == 2 for row in result["picks"])
+        if [edits, paired] != result.get("objective"):
+            raise ValueError("comparison objective disagrees with physical plan")
+        proof = result.get("optimality")
+        if proof == "proven":
+            status = "Optimality proven for the declared setup and constraints."
+        elif proof == "not proven; budget exhausted":
+            status = "Optimality unproven. The search budget ended with this feasible plan."
+        else:
+            raise ValueError("missing or unrecognized comparison status")
+        sheet += (f"<p><strong>{status}</strong> {edits} connection change{'s' if edits != 1 else ''}"
+                  f" · {paired} paired pick{'s' if paired != 1 else ''}.</p>")
         if changes:
             sheet += table("Changes from the declared setup", ["Pedal", "Remove shafts", "Add shafts"],
                            ((e["physical_slot"], numbers(e["remove"]), numbers(e["add"])) for e in changes))

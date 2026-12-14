@@ -22,7 +22,7 @@ The [saved project](../sley/examples/change-aware.sley.json) starts with all thr
 
 The CLI reports this as `selected_changes`. Use `--choose initial` and a different output path to inspect the four-change option. A new file is published only after a complete WIF round trip. Exit 0 means a verified selection, 1 indicates an input or output error, and 2 with structured JSON indicates a search without a usable selection. Invalid command syntax also exits 2 with usage on stderr.
 
-In the workbench open the same project, expand **Minimize changes to an existing setup** and choose **Minimize changes**. **Review connection changes** jumps to the list under the physical tie-up. The ZIP includes those changes in `tie-up.html`. Editing a constraint invalidates both the list and the export.
+In the workbench open the same project, expand **Minimize changes to an existing setup** and choose **Minimize changes**. **Review connection changes** jumps to the list under the physical tie-up. The ZIP includes those changes in `tie-up.html` along with the checked connection and paired-pick counts. The sheet states whether the optimum was proved or the budget ended with a feasible plan. Editing a constraint invalidates both the list and the export.
 
 ## Why some searches can stop early
 
@@ -55,4 +55,4 @@ python -m unittest discover -s tests -p test_optimize.py -v
 python -m unittest discover -s tests -p test_compare.py -v
 ```
 
-A work unit is a solver budget counter. Wall time depends on the host and remains separately limited. Other drafts can exhaust the budget before a proof or even a first plan.
+The work counter counts admitted steps. A refused step never consumes another unit. Wall time depends on the host and remains separately limited. Other drafts can exhaust the budget before a proof or even a first plan.
