@@ -28,7 +28,7 @@
           <p>Three pedals, one allowed pair. Use <a href="#solve">Find plan</a> to check the footwork.</p>
         </div>
       </section>
-      <div class="file-bar" aria-label="Draft files">
+      <div class="file-bar" role="group" aria-label="Draft files">
         <button id="open-wif">Open WIF</button
         ><button id="example">Eight-shaft example</button
         ><span class="toolbar-divider"></span
@@ -154,6 +154,18 @@
                 <span id="tieup-count" class="muted"></span>
               </div>
               <div id="tieup-grid" class="tieup-grid"></div>
+              <section id="changes" aria-labelledby="changes-title" hidden>
+                <h3 id="changes-title" tabindex="-1">Changes from the declared setup</h3>
+                <p id="changes-summary" class="hint"></p>
+                <table aria-labelledby="changes-title">
+                  <thead><tr>
+                    <th scope="col">Pedal</th>
+                    <th scope="col">Remove shafts</th>
+                    <th scope="col">Add shafts</th>
+                  </tr></thead>
+                  <tbody id="change-rows"></tbody>
+                </table>
+              </section>
             </section>
           </div>
         </section>
@@ -175,6 +187,7 @@
             <span id="status-badge" class="status-badge">No result</span>
             <p id="status-detail"></p>
           </div>
+          <a id="inspect-changes" class="inspect-footwork" href="#changes-title" hidden>Review connection changes</a>
           <a id="inspect-footwork" class="inspect-footwork" href="#footwork-title" hidden>Inspect pressing sequence</a>
           <button id="export" class="export-button" disabled>
             Export result ZIP <span aria-hidden="true">↗</span>

@@ -123,6 +123,19 @@ def solve_request(payload):
                  work_limit=CHECK_WORK, seconds=5, **comparison)
 
 
+def connection_changes(existing, tie_up):
+    """Exact physical edits from a declared starting setup, in pedal order."""
+    edits = []
+    for row in sorted(tie_up, key=lambda r: r["physical_slot"]):
+        slot = row["physical_slot"]
+        before = set(existing[slot - 1])
+        after = set(row["raises"])
+        if before != after:
+            edits.append({"physical_slot": slot, "remove": sorted(before - after),
+                          "add": sorted(after - before)})
+    return edits
+
+
 def public_result(result):
     response = {k: result[k] for k in ("status", "work", "work_limit", "elapsed_seconds")}
     response["declared_fixed_tie_up"] = result["declared_fixed_tie_up"]
@@ -131,6 +144,8 @@ def public_result(result):
                          ("optimality", "objective", "initial_objective", "objective_lower_bound")
                          if k in result})
     if result["status"] == "feasible":
+        if "declared_existing_tie_up" in result:
+            response["connection_changes"] = connection_changes(result["declared_existing_tie_up"], result["tie_up"])
         response["tie_up"] = [{"physical_slot": row["physical_slot"], "raises": row["raises"]} for row in result["tie_up"]]
         response["picks"] = [{k: row[k] for k in ("pick", "physical_slots", "raised_shafts")} for row in result["picks"]]
     return response
@@ -142,6 +157,9 @@ def export_bundle(payload, result):
         raise ValueError("export requires the completed current feasible plan")
     if result.get("declared_fixed_tie_up") != normalized["fixed_tie_up"]:
         raise ValueError("fixed pedal assignments changed")
+    existing = normalized.get("existing_tie_up")
+    if result.get("declared_existing_tie_up") != existing:
+        raise ValueError("existing pedal setup changed")
     count = normalized["slot_count"]
     rows_by_slot = {}
     for row in result["tie_up"]:
@@ -161,13 +179,43 @@ def export_bundle(payload, result):
     for row in result["picks"]:
         writer.writerow([row["pick"], " ".join(map(str, row["raised_shafts"])), " ".join(map(str, row["physical_slots"]))])
     title = html.escape(document.sections.get("TEXT", {}).get("TITLE", "Untitled draft"))
-    sheet = f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{title}</title><style>body{{font:14px system-ui;margin:2rem;color:#222}}table{{border-collapse:collapse;margin-bottom:2rem}}td,th{{border:1px solid #bbb;padding:.3rem .6rem;text-align:left}}@media print{{tr{{break-inside:avoid}}}}</style><h1>{title}</h1><p>WIF treadle numbers equal physical pedal positions. Fixed assignments remain exact, including pedals that are never pressed.</p><h2>Tie-up</h2><table><tr><th>Physical pedal</th><th>Raised shafts</th></tr>'
-    for row in result["tie_up"]:
-        sheet += f'<tr><td>{row["physical_slot"]}</td><td>{", ".join(map(str,row["raises"])) or "Untied"}</td></tr>'
-    sheet += '</table><h2>Pressing sequence</h2><table><tr><th>Pick</th><th>Physical pedals</th><th>Raised shafts</th></tr>'
-    for row in result["picks"]:
-        sheet += f'<tr><td>{row["pick"]}</td><td>{", ".join(map(str,row["physical_slots"])) or "No press"}</td><td>{", ".join(map(str,row["raised_shafts"])) or "None"}</td></tr>'
-    sheet += '</table></html>'
+    sheet = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Sley</title>
+<style>
+body {{font:16px/1.45 system-ui,sans-serif;max-width:50rem;margin:auto;padding:1rem;color:#292d24;overflow-wrap:anywhere}}
+h1,h2 {{line-height:1.2;color:#315942;break-after:avoid}}
+h1 {{font:600 1.6rem Georgia,serif}} h2 {{font-size:1.2rem;margin-top:1.75rem}}
+table {{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
+th,td {{padding:.5rem;border-bottom:1px solid #b9c3b2;text-align:left}}
+thead th {{border-block:2px solid #315942}}
+@media print {{body {{font-size:10pt;padding:0}} td,th {{padding:.25rem}} tr {{break-inside:avoid}}}}
+</style><main><h1>{title}</h1>
+<p>WIF treadle numbers equal physical pedal positions. Fixed assignments remain exact, including pedals that are never pressed.</p>
+"""
+
+    def table(heading, headers, values):
+        labels = "".join(f'<th scope="col">{h}</th>' for h in headers)
+        cells = "".join("<tr>" + "".join(f"<td>{html.escape(str(cell))}</td>" for cell in row)
+                        + "</tr>" for row in values)
+        return f"<h2>{heading}</h2><table><thead><tr>{labels}</tr></thead><tbody>{cells}</tbody></table>"
+
+    def numbers(items, empty="None"):
+        return ", ".join(map(str, items)) or empty
+
+    if existing is not None:
+        changes = connection_changes(existing, result["tie_up"])
+        if changes:
+            sheet += table("Changes from the declared setup", ["Pedal", "Remove shafts", "Add shafts"],
+                           ((e["physical_slot"], numbers(e["remove"]), numbers(e["add"])) for e in changes))
+        else:
+            sheet += "<p>No connection changes from the declared setup.</p>"
+    sheet += table("Tie-up", ["Physical pedal", "Raised shafts"],
+                   ((i, numbers(row["raises"], "Untied")) for i, row in sorted(rows_by_slot.items())))
+    sheet += table("Pressing sequence", ["Pick", "Physical pedals", "Raised shafts"],
+                   ((row["pick"], numbers(row["physical_slots"], "No press"), numbers(row["raised_shafts"]))
+                    for row in result["picks"]))
+    sheet += "</main></html>"
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("adapted.wif", wif)

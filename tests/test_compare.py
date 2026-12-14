@@ -91,3 +91,41 @@ class CompareDeliveryTests(unittest.TestCase):
                     publish_new(output, "complete")
             self.assertFalse(output.exists())
             self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_saved_project_and_selected_change_list_match_export(self):
+        from sley.wif import import_wif
+        source = Path(__file__).parents[1] / "sley/examples/change-aware.sley.json"
+        current = json.loads(source.read_text())
+        with tempfile.TemporaryDirectory() as folder:
+            for choice, cost in [("initial", 4), ("optimized", 3)]:
+                output = Path(folder) / (choice + ".wif")
+                with contextlib.redirect_stdout(io.StringIO()) as stdout:
+                    code = main([str(source), "--choose", choice, "--export", str(output)])
+                self.assertEqual(code, 0)
+                report = json.loads(stdout.getvalue())
+                changes = report["selected_changes"]
+                self.assertEqual(sum(len(e["add"]) + len(e["remove"]) for e in changes), cost)
+                target = [set(e) for e in current["existing_tie_up"]]
+                for edit in changes:
+                    pedal = target[edit["physical_slot"] - 1]
+                    self.assertLessEqual(set(edit["remove"]), pedal)
+                    self.assertFalse(set(edit["add"]) & pedal)
+                    pedal.difference_update(edit["remove"])
+                    pedal.update(edit["add"])
+                document = import_wif(output.read_text())
+                self.assertEqual(document.liftplan, import_wif(current["wif"]).liftplan)
+                for i, effect in enumerate(target, 1):
+                    self.assertEqual(document.sections["TIEUP"][str(i)], ",".join(map(str, sorted(effect))) or "0")
+
+    def test_missing_setup_is_refused_without_assuming_an_empty_loom(self):
+        source = Path(__file__).parents[1] / "sley/examples/change-aware.sley.json"
+        missing = json.loads(source.read_text()) | {"existing_tie_up": None}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "setup.sley.json"
+            out = Path(folder) / "result.wif"
+            path.write_text(json.dumps(missing))
+            with contextlib.redirect_stderr(io.StringIO()) as stderr, self.assertRaises(SystemExit) as raised:
+                main([str(path), "--export", str(out)])
+            self.assertEqual(raised.exception.code, 1)
+            self.assertIn("declare the existing setup", stderr.getvalue())
+            self.assertFalse(out.exists())

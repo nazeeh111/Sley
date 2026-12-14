@@ -132,6 +132,8 @@ class Calculator:
             self.exporting = True
             try:
                 witness = {k: job["result"][k] for k in ("status", "declared_allowed_pairs", "declared_fixed_tie_up", "tie_up", "picks")}
+                if "declared_existing_tie_up" in job["result"]:
+                    witness["declared_existing_tie_up"] = job["result"]["declared_existing_tie_up"]
                 child = self._spawn({"operation": "export", "payload": job["payload"], "result": witness})
             except OSError:
                 self.exporting = False

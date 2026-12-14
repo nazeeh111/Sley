@@ -31,8 +31,18 @@ class BrowserOptimizationTests(unittest.TestCase):
         self.assertEqual(visible['objective'], [3, 1])
         self.assertEqual(visible['optimality'], 'proven')
         self.assertNotIn('initial_tie_up', visible)
+        self.assertEqual(visible["connection_changes"], [
+            {"physical_slot": 1, "remove": [], "add": [1]},
+            {"physical_slot": 2, "remove": [2], "add": []},
+            {"physical_slot": 3, "remove": [], "add": [2]},
+        ])
+        with self.assertRaisesRegex(ValueError, "existing pedal setup changed"):
+            export_bundle(payload(source) | {"existing_tie_up": [[], [], []]}, result)
         with zipfile.ZipFile(io.BytesIO(export_bundle(payload(source), result))) as archive:
             after = import_wif(archive.read('adapted.wif').decode())
+            sheet = archive.read("tie-up.html").decode()
+            self.assertIn("Changes from the declared setup", sheet)
+            self.assertIn("<tr><td>2</td><td>2</td><td>None</td></tr>", sheet)
         before = import_wif(source['wif'])
         self.assertEqual((after.threading, after.liftplan), (before.threading, before.liftplan))
         self.assertEqual(len(visible['picks']), 11)
@@ -82,7 +92,9 @@ class BrowserOptimizationTests(unittest.TestCase):
             first = calculator.start(p)
             result = completed(calculator, first['job_id'])
             self.assertEqual(result['result']['objective'], [3, 1])
-            self.assertTrue(calculator.export(first['job_id'], first['digest']).startswith(b'PK'))
+            bundle = calculator.export(first['job_id'], first['digest'])
+            with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+                self.assertIn(b"Changes from the declared setup", archive.read("tie-up.html"))
             calculator.cancel(first['job_id'])
             with self.assertRaises(ValueError):
                 calculator.export(first['job_id'], first['digest'])

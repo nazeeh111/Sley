@@ -17,6 +17,24 @@ jobs:
           node --test sley/static/model.test.mjs
           node --check sley/static/app.js
           node --check sley/static/model.mjs
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.14'
+      - name: Review the change list in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.65.0 axe-core@4.12.1
+          python -m sley --no-browser --port 4476 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4476/ -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser.cjs
+      - name: Keep synthetic workbench screenshots for review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sley-workbench
+          path: work/screens/*.png
+          retention-days: 7
   verify:
     runs-on: ubuntu-latest
     strategy:

@@ -131,7 +131,10 @@ def solve(project, *, work_limit=500_000, seconds=5):
         # each used FREE effect to the intersection of lifts using that pedal.
         # Fixed columns stay unchanged. Every free replacement contains its old
         # effect and stays inside each lift using it, retaining exact unions.
-        pending = list(target_masks)
+        # With every slot fixed, checking actions is enough. In particular,
+        # rechecking a selected initial plan needs no candidate enumeration.
+        search_targets = target_masks if None in initial else []
+        pending = list(search_targets)
         while pending:
             a = pending.pop()
             for b in tuple(candidates):
@@ -143,7 +146,7 @@ def solve(project, *, work_limit=500_000, seconds=5):
         # Locked effects may be outside the intersection family. They must
         # still be available as union operands; locked columns never change.
         operands = candidates | {v for v in initial if v is not None}
-        for target in target_masks:
+        for target in search_targets:
             subset = sorted(c for c in operands if c & target == c)
             unions = []
             for index, a in enumerate(subset):
@@ -186,6 +189,8 @@ def solve(project, *, work_limit=500_000, seconds=5):
                 meter.charge()
                 if actions(state, target, pairs) is not None:
                     continue
+                if None not in state:
+                    return None
                 options = extensions(state, target)
                 if not options:
                     failed.add(state)
