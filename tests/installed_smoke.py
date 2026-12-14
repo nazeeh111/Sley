@@ -53,6 +53,11 @@ def main():
     assert not (Path.cwd() / "sley" / "__init__.py").exists(), "Run outside the source checkout"
     launcher = Path(sysconfig.get_path("scripts")) / ("sley.exe" if os.name == "nt" else "sley")
     subprocess.run([str(launcher), "--help"], check=True, capture_output=True)
+    saved = installed_path.parent / "examples" / "change-aware.sley.json"
+    compared = subprocess.run([str(launcher), "compare", str(saved)], check=True, capture_output=True)
+    selection = json.loads(compared.stdout)
+    assert selection["selected_objective"] == [3, 1]
+    assert [e["physical_slot"] for e in selection["selected_changes"]] == [1, 2, 3]
     server = make_server()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

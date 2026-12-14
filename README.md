@@ -7,7 +7,7 @@ allowed pedal pairs. Sley finds a pressing sequence that raises exactly the
 original shafts, then exports the adapted WIF, actions and printable tie-up.
 It runs locally with Python's standard library and your browser.
 
-[Run locally](#run-locally) · [Try this worked draft](docs/presentation/README.md) ·
+[Run locally](#run-locally) · [Compare a saved setup](docs/change-planning.md) · [Try this worked draft](docs/presentation/README.md) ·
 [Download the complete example](https://github.com/nazeeh111/Sley/raw/0d2cb6538a16779490bf943294f6b017a05997a3/docs/presentation/worked-example.zip) ·
 [Supported WIF profile](docs/wif.md)
 
@@ -48,7 +48,7 @@ The launcher opens a loopback URL. Use `sley --no-browser` to print it, or `sley
 3. Keep selected pedals fixed to exact shaft sets, or choose **Keep untied**. Leave spare pedals **Free** for the solver. **Copy input pedal tie-up** copies only the selected source pedal; it does not assume the input describes your current hardware.
 4. Find a plan. The pressing sequence follows the drawdown’s pick window. Select a pick in the table to inspect its shafts and pedals, or choose a pedal in the physical tie-up to jump to its next use. Cancel a running search if needed.
 5. Optionally open **Minimize changes to an existing setup**. Copy the whole input tie-up only if it describes your hardware, or declare all pedals untied and edit each connection. **Minimize changes** uses this separate starting setup while respecting fixed assignments and allowed pairs.
-6. Export the current checked result. The ZIP contains `adapted.wif`, `actions.csv` and printable `tie-up.html`.
+6. Choose **Review connection changes** after a comparison. Read the shafts to remove and add on each affected pedal. The ZIP contains `adapted.wif`, `actions.csv` and printable `tie-up.html` with the same list.
 
 WIF treadle numbers equal physical pedal positions, including unused gaps and unused fixed pedals. Every output pick retains its original index. Save/Open project stores the original WIF and constraints in a versioned JSON document; calculated results are not saved. Version 2 records each pedal as `null` (free), `[]` (fixed untied), or an exact shaft list. Version 1 projects reopen with all pedals free. Version 3 also saves the explicitly declared existing setup for comparison, or `null` when none is declared. Versions 1 and 2 remain supported. A fresh WIF import resets fixed assignments and the comparison setup; reducing the pedal count refuses to remove any fixed pedal. Editing inputs invalidates results and export. Invalid imports retain the current draft.
 
@@ -72,11 +72,21 @@ python -m unittest discover -s tests -v
 node --test sley/static/model.test.mjs
 ```
 
+The [hosted browser check](tests/browser.cjs) exercises project import, optimization, the connection list and invalidation in Chrome at 320, 390, 768 and 1440 pixels. The `sley-workbench` artifact retains synthetic screenshots for seven days. Automated accessibility checks cover only part of the experience.
+
 Tests exercise original-index expansion, 4,096×4,096 drafts, a changed final pick, sparse late ends, bounded raw project JSON, physical gaps, refusal paths, worker cleanup and actual local HTTP export. The original finite solver was checked against independent exhaustive small-case enumeration. Independent [existing-reader readbacks](tools/existing_reader.py) matched the larger adapted draft's lifts, threading, colors, notes and physical actions. This reader is used for development verification only.
 
 [MIT license](LICENSE).
 
-### Compare a change-aware plan from the command line
+## Compare the current tie-up
+
+Run the supplied project straight from the checkout with a new output filename.
+
+```sh
+python -m sley compare sley/examples/change-aware.sley.json --export adapted.wif
+```
+
+The selected plan adds shaft 1 to pedal 1, removes shaft 2 from pedal 2 and adds shaft 2 to pedal 3. The JSON field `selected_changes` follows the chosen plan. A saved project needs an explicitly declared starting setup. [See the connection list and the eight-shaft proof](docs/change-planning.md).
 
 The optional CLI optimizer minimizes **shaft-pedal connection additions/removals**
 from your explicitly declared existing tie-up, then minimizes paired pressing
@@ -93,7 +103,7 @@ self-authored three-shaft example: the first feasible objective is 4 connection
 changes / 0 paired picks; the proven best is 3 / 1. This demonstrates the declared
 priority order, not an ergonomic or loom-mechanics recommendation.
 
-Save constraints as JSON, for example:
+For a separate WIF, save the starting setup and constraints as JSON.
 
 ```json
 {"slot_count":3,"allowed_pairs":[[1,2],[1,3],[2,3]],
@@ -117,11 +127,10 @@ setup and those changes count in the objective. Empty arrays mean untied pedals;
 all existing pedals must be declared, while null is permitted only in fixed
 assignments to mean free.
 
-Search covers every shaft subset in every free physical slot. Larger problems
+The search considers shaft subsets and prunes assignments with a proved capacity or cost bound. Larger problems
 can exceed the work/time budget. A verified incumbent remains usable with
 `optimality: not proven; budget exhausted`; `unknown` means no incumbent was found,
-and never means infeasible. The report's lower bound `[mandatory fixed edits, 0]`
-is deliberately conservative. Existing output files are never overwritten.
+and never means infeasible. The report’s `objective_lower_bound` tracks a proved edit floor and unavoidable paired picks. It can be conservative. Existing output files are never overwritten.
 Exports pass the same full lift/threading reimport verification as browser plans.
 No additional dependencies, network service or supported loom family is implied.
 

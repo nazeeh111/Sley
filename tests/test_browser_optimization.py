@@ -31,8 +31,18 @@ class BrowserOptimizationTests(unittest.TestCase):
         self.assertEqual(visible['objective'], [3, 1])
         self.assertEqual(visible['optimality'], 'proven')
         self.assertNotIn('initial_tie_up', visible)
+        self.assertEqual(visible["connection_changes"], [
+            {"physical_slot": 1, "remove": [], "add": [1]},
+            {"physical_slot": 2, "remove": [2], "add": []},
+            {"physical_slot": 3, "remove": [], "add": [2]},
+        ])
+        with self.assertRaisesRegex(ValueError, "existing pedal setup changed"):
+            export_bundle(payload(source) | {"existing_tie_up": [[], [], []]}, result)
         with zipfile.ZipFile(io.BytesIO(export_bundle(payload(source), result))) as archive:
             after = import_wif(archive.read('adapted.wif').decode())
+            sheet = archive.read("tie-up.html").decode()
+            self.assertIn("Changes from the declared setup", sheet)
+            self.assertIn("<tr><td>2</td><td>2</td><td>None</td></tr>", sheet)
         before = import_wif(source['wif'])
         self.assertEqual((after.threading, after.liftplan), (before.threading, before.liftplan))
         self.assertEqual(len(visible['picks']), 11)
@@ -82,7 +92,10 @@ class BrowserOptimizationTests(unittest.TestCase):
             first = calculator.start(p)
             result = completed(calculator, first['job_id'])
             self.assertEqual(result['result']['objective'], [3, 1])
-            self.assertTrue(calculator.export(first['job_id'], first['digest']).startswith(b'PK'))
+            bundle = calculator.export(first['job_id'], first['digest'])
+            with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+                self.assertIn(b"Changes from the declared setup", archive.read("tie-up.html"))
+                self.assertIn(b"Optimality proven", archive.read("tie-up.html"))
             calculator.cancel(first['job_id'])
             with self.assertRaises(ValueError):
                 calculator.export(first['job_id'], first['digest'])
@@ -93,3 +106,25 @@ class BrowserOptimizationTests(unittest.TestCase):
                 calculator.export(first['job_id'], first['digest'])
         finally:
             calculator.close()
+
+    def test_same_eight_shaft_plan_prints_distinct_proof_status(self):
+        from sley.engine import example
+        request = example() | {"existing_tie_up": [[] for _ in range(8)]}
+        sheets = []
+        for budget, proof in [(69_833, "not proven; budget exhausted"), (150_000, "proven")]:
+            with patch("sley.engine.CHECK_WORK", budget):
+                result = solve_request(request)
+            self.assertEqual(result["optimality"], proof)
+            self.assertLessEqual(result["work"], budget)
+            self.assertEqual(result["objective"], [16, 61])
+            with zipfile.ZipFile(io.BytesIO(export_bundle(request, result))) as archive:
+                sheet = archive.read("tie-up.html").decode()
+            self.assertIn("16 connection changes", sheet)
+            self.assertIn("61 paired picks", sheet)
+            sheets.append(sheet)
+        self.assertIn("Optimality unproven", sheets[0])
+        self.assertNotIn("Optimality proven", sheets[0])
+        self.assertIn("Optimality proven", sheets[1])
+        self.assertNotEqual(*sheets)
+        with self.assertRaisesRegex(ValueError, "objective"):
+            export_bundle(request, result | {"objective": [0, 0]})

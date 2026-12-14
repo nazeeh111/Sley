@@ -70,6 +70,7 @@ function controls() {
   $("export").disabled = !feasible();
   $("inspect-footwork").hidden = !feasible();
   $("tieup-inspection").hidden = !feasible();
+  renderChanges(feasible() ? state.result.connection_changes : undefined);
   $("adapted-view").disabled = !feasible();
   $("example").disabled = state.importing;
   $("fixed-example").disabled = state.importing;
@@ -534,7 +535,7 @@ async function poll(token, id) {
         status(
           result.optimality === "proven" ? "Optimal" : "Feasible",
           result.objective
-            ? `Connection changes, then paired pick occurrences: first feasible ${result.initial_objective.join(" / ")} → best found ${result.objective.join(" / ")}. ${result.optimality === "proven" ? "Optimality proven." : "Optimality not proven; search budget exhausted."} Export contains the best found plan.`
+            ? `Connection changes: ${result.initial_objective[0]} → ${result.objective[0]}. Paired picks: ${result.initial_objective[1]} → ${result.objective[1]}. ${result.optimality === "proven" ? "Minimum proven." : "Best found within budget. A better plan may exist."} The export uses the best plan found.`
             : `Checked plan · ${result.work.toLocaleString()} search steps · ${result.elapsed_seconds.toFixed(2)} s`,
           "feasible",
         );
@@ -655,6 +656,30 @@ function renderPick() {
       target.append(span);
     }
 }
+function renderChanges(edits) {
+  const rows = $("change-rows");
+  rows.replaceChildren();
+  $("changes").hidden = $("inspect-changes").hidden = !edits;
+  if (!edits) return;
+  $("changes").querySelector("table").hidden = edits.length === 0;
+  $("changes-summary").textContent = edits.length
+    ? "Only changed pedals are listed. Check the full tie-up above before weaving."
+    : "No connection changes needed.";
+  for (const { physical_slot, remove, add } of edits) {
+    const row = document.createElement("tr");
+    const pedal = document.createElement("th");
+    pedal.scope = "row";
+    pedal.textContent = String(physical_slot);
+    row.append(pedal);
+    for (const shafts of [remove, add]) {
+      const cell = document.createElement("td");
+      cell.textContent = shafts.join(", ") || "None";
+      row.append(cell);
+    }
+    rows.append(row);
+  }
+}
+
 function renderTieup() {
   const container = $("tieup-grid");
   const active = document.activeElement;

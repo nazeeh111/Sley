@@ -66,6 +66,7 @@ class OptimizationTests(unittest.TestCase):
         self.assertTrue(result["preserves_all_lifts"])
         unknown = optimize(p, [[], [], []], work_limit=1)
         self.assertEqual(unknown["status"], "unknown")
+        self.assertEqual(unknown["work"], 1)
         self.assertNotIn("tie_up", unknown)
 
     def test_full_wif_occurrences_and_roundtrip(self):
@@ -102,3 +103,47 @@ class OptimizationTests(unittest.TestCase):
                 optimize(project([[1]]), existing)
         with self.assertRaises(ValueError):
             optimize(project([[1]]), [[], [], []], pick_weights=[True])
+
+    def test_independent_three_shaft_oracle_and_repeated_lifts(self):
+        rng = random.Random(1707)
+        masks = [[i+1 for i in range(3) if v & (1 << i)] for v in range(8)]
+        for trial in range(120):
+            p = project(rng.choices(masks, k=5), rng.choices([None, None, None, *masks], k=3))
+            p["shafts"] = 3
+            p["allowed_pairs"] = [list(pair) for pair in itertools.combinations(range(1, 4), 2)
+                                  if rng.randrange(2)]
+            old, weights = rng.choices(masks, k=3), [rng.randint(1, 25) for _ in range(5)]
+            expected = oracle(p, old, weights)
+            result = optimize(p, old, pick_weights=weights)
+            if expected is None:
+                self.assertEqual(result["status"], "infeasible", trial)
+            else:
+                self.assertEqual(result["optimality"], "proven", trial)
+                self.assertLessEqual(tuple(result["objective_lower_bound"]), expected, trial)
+                self.assertEqual(tuple(result["objective"]), expected, trial)
+
+    def test_eight_shaft_bank_draft_proves_in_a_bounded_search(self):
+        from sley.engine import example, constraints
+        p = example()
+        slots, pairs = constraints(p["slot_count"], p["allowed_pairs"])
+        doc = import_wif(p["wif"])
+        for old, edits in [([[]] * 8, 16), ([[i] for i in range(1, 9)], 8),
+                           ([[i] for i in range(8, 0, -1)], 8)]:
+            result = adapt(doc, slots, pairs, existing_tie_up=old, work_limit=150_000)
+            self.assertEqual(result["optimality"], "proven", old)
+            self.assertEqual(result["objective"], [edits, 61])
+            self.assertEqual(result["objective_lower_bound"], [edits, 61])
+            self.assertEqual(import_wif(export_wif(doc, result)).liftplan, doc.liftplan)
+
+    def test_fixed_validation_needs_no_subset_search(self):
+        from sley.engine import example, constraints
+        p = example()
+        slots, pairs = constraints(p["slot_count"], p["allowed_pairs"])
+        doc = import_wif(p["wif"])
+        state = [[1, 3], [2, 3], [1, 4], [2, 4], [5, 7], [5, 8], [6, 7], [6, 8]]
+        checked = adapt(doc, slots, pairs, fixed_tie_up=state, work_limit=20)
+        self.assertEqual(checked["status"], "feasible")
+        self.assertEqual(import_wif(export_wif(doc, checked)).liftplan, doc.liftplan)
+        state[-1] = []
+        invalid = adapt(doc, slots, pairs, fixed_tie_up=state, work_limit=20)
+        self.assertEqual(invalid["status"], "infeasible")
